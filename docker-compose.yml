@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: voxsketch
+      POSTGRES_USER: voxsketch
+      POSTGRES_PASSWORD: Fida@1290
+    ports:
+      - "5432:5432"
+    volumes:
+      - voxsketch_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voxsketch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  voxsketch_postgres:
+
+
