@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.ml.image_generation import get_image_service
 from app.ml.speech import get_speech_service
+from app.ml.attribute_analysis import AttributeAnalysisError
 from app.models.entities import AuditLog, FacialAttribute, ImageVersion, Recording, Session, SessionStatus, Transcript
 from app.schemas.workflow import AttributeUpdate, FacialAttributes, ImageRead, TranscriptRead
 from app.services.attributes import AttributeExtractionService, attribute_conflicts, has_attributes
@@ -110,7 +111,10 @@ class Workflow:
 
     def extract(self) -> FacialAttribute:
         transcript = self.current_transcript(confirmed=True)
-        result = AttributeExtractionService().extract(transcript.corrected_text or transcript.raw_text, confirmed=transcript.confirmed)
+        try:
+            result = AttributeExtractionService().extract(transcript.corrected_text or transcript.raw_text, confirmed=transcript.confirmed)
+        except AttributeAnalysisError as error:
+            raise HTTPException(503, "Facial attribute analysis is unavailable. Check the local model and settings, then retry.") from error
         previous = self.latest(FacialAttribute)
         row = FacialAttribute(session_id=self.session.id, transcript_id=transcript.id,
                               version_number=previous.version_number + 1, attributes_json=result.attributes.model_dump(),

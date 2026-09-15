@@ -3,6 +3,7 @@ import os
 os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
 os.environ["STORAGE_ROOT"] = ".test-storage"
 os.environ["MOCK_MODE"] = "true"
+os.environ["ATTRIBUTE_EXTRACTOR"] = "auto"
 os.environ["DEBUG"] = "false"
 
 import pytest

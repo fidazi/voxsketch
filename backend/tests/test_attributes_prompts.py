@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from app.schemas.workflow import FacialAttributes
 from app.services.attributes import AttributeExtractionService
 from app.services.prompts import PromptBuilder
+from app.ml.attribute_analysis import AttributeAnalysisError, parse_attributes_response
 
 
 def test_expected_phrase_extraction():
@@ -66,3 +67,64 @@ def test_prompt_is_deterministic_and_uses_only_supplied_features():
         builder.build(attrs, confirmed=False)
     with pytest.raises(ValueError):
         builder.build(FacialAttributes(), confirmed=True)
+
+
+def test_ai_extraction_maps_confirmed_transcript_without_inference(monkeypatch):
+    from app.core.config import get_settings
+    import app.services.attributes as attributes_service
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "mock_mode", False)
+    monkeypatch.setattr(settings, "attribute_extractor", "ai")
+    monkeypatch.setattr(attributes_service, "get_attribute_analyzer", lambda: type("Analyzer", (), {
+        "analyze": lambda self, transcript: FacialAttributes.model_validate({
+            "age_group": "young_adult", "gender": "male", "face_shape": "oval",
+            "hair": {"length": "short", "style": "curly", "color": "black"},
+            "eyes": {"size": "large", "color": "brown"},
+            "eyebrows": {"thickness": "thick"},
+        })
+    })())
+    result = AttributeExtractionService().extract(
+        "Young man with an oval face, short curly black hair, large brown eyes and thick eyebrows.",
+        confirmed=True,
+    )
+    assert result.attributes.gender == "male"
+    assert result.attributes.hair.style == "curly"
+    assert result.attributes.eyes.size == "large"
+    assert result.attributes.nose.shape is None
+
+
+def test_ai_response_rejects_malformed_or_unknown_json():
+    with pytest.raises(AttributeAnalysisError):
+        parse_attributes_response("not json")
+    with pytest.raises(Exception):
+        parse_attributes_response('{"invented": "value"}')
+
+
+def test_ai_response_preserves_marks_and_uncertainty_as_reviewable_data():
+    result = parse_attributes_response(
+        '{"hair": {}, "eyes": {}, "eyebrows": {}, "nose": {}, "lips": {}, '
+        '"facial_hair": {}, "accessories": ["glasses"], '
+        '"visible_marks": ["scar on left cheek"], '
+        '"free_text_notes": ["Eye color was uncertain: blue or green."]}'
+    )
+    assert result.accessories == ["glasses"]
+    assert result.visible_marks == ["scar on left cheek"]
+    assert result.eyes.color is None
+    assert result.free_text_notes
+
+
+def test_ai_failure_falls_back_to_rules(monkeypatch):
+    from app.core.config import get_settings
+    import app.services.attributes as attributes_service
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "mock_mode", False)
+    monkeypatch.setattr(settings, "attribute_extractor", "auto")
+    monkeypatch.setattr(settings, "attribute_ai_fallback_to_rules", True)
+    monkeypatch.setattr(attributes_service, "get_attribute_analyzer", lambda: type("Analyzer", (), {
+        "analyze": lambda self, transcript: (_ for _ in ()).throw(AttributeAnalysisError("model unavailable"))
+    })())
+    result = AttributeExtractionService().extract("He had black hair.", confirmed=True)
+    assert result.attributes.hair.color == "black"
+    assert any("fallback" in warning.lower() or "rule" in warning.lower() for warning in result.warnings)

@@ -99,7 +99,7 @@ Open `http://localhost:5173`. `npm.cmd` avoids PowerShell restrictions on `npm.p
 
 `MOCK_MODE=true` returns a fixed sample transcript regardless of the recorded words and a clearly labeled PNG placeholder. It verifies the application flow; **it does not run Whisper or diffusion**. Edit the sample transcript to exercise other descriptions.
 
-## Real Whisper and diffusion mode
+## Real Whisper, attribute analysis and diffusion mode
 
 ```powershell
 cd backend
@@ -114,6 +114,12 @@ MOCK_MODE=false
 WHISPER_MODEL=base
 WHISPER_DEVICE=cpu
 WHISPER_COMPUTE_TYPE=int8
+ATTRIBUTE_EXTRACTOR=auto
+ATTRIBUTE_AI_MODEL_ID=Qwen/Qwen2.5-0.5B-Instruct
+ATTRIBUTE_AI_DEVICE=cpu
+ATTRIBUTE_AI_MAX_INPUT_TOKENS=4096
+ATTRIBUTE_AI_MAX_NEW_TOKENS=700
+ATTRIBUTE_AI_FALLBACK_TO_RULES=true
 DIFFUSION_MODEL_ID=stable-diffusion-v1-5/stable-diffusion-v1-5
 DIFFUSION_DEVICE=cpu
 DIFFUSION_DTYPE=float32
@@ -122,11 +128,19 @@ DIFFUSION_WIDTH=512
 DIFFUSION_STEPS=25
 ```
 
-Services/models load lazily and are cached. Real mode runs faster-whisper and Hugging Face StableDiffusionPipeline; failures never silently substitute mock results.
+Services/models load lazily and are cached. Real mode runs faster-whisper, the local Hugging Face attribute analyzer, and Hugging Face StableDiffusionPipeline. Whisper remains responsible for transcription; the attribute model only converts the confirmed transcript into validated `FacialAttributes` JSON. The UI always requires human review and confirmation before generation.
+
+`ATTRIBUTE_EXTRACTOR=auto` uses the local Qwen instruction model in real mode and falls back to the conservative rule extractor if inference or JSON validation fails. Set `ATTRIBUTE_EXTRACTOR=ai` to fail visibly instead of falling back (even with `MOCK_MODE=true`), or `ATTRIBUTE_EXTRACTOR=rules` to use only the existing deterministic extractor. `MOCK_MODE=true` with `auto` keeps tests and the demonstration deterministic by using the rule extractor. The first real attribute extraction downloads `Qwen/Qwen2.5-0.5B-Instruct` from Hugging Face into the local Hugging Face cache; later requests reuse the process-level model and cache.
+
+The analyzer reuses the existing `torch>=2.6,<3` and `transformers>=4.46,<5` dependencies in `requirements-ml.txt`; no packages or database migrations were added for extraction. The [Qwen model card](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) documents Transformers support and chat-template usage. `ATTRIBUTE_AI_DEVICE` accepts `cpu`, `cuda`, a PyTorch device such as `cuda:0`, or `auto` (CUDA when available, otherwise CPU). Restart the backend after changing model/device settings. Each worker process holds its own model; use one worker on memory-limited machines.
+
+Inference is local: witness transcripts are not sent to a hosted inference API. Initial model acquisition needs network access; after caching, use `HF_HUB_OFFLINE=1` or point `ATTRIBUTE_AI_MODEL_ID` at a downloaded local model directory for offline operation. Exceptions are logged by type only, and fallback is shown in the review page's warnings. `ATTRIBUTE_AI_FALLBACK_TO_RULES=false` makes `auto` return a retryable 503 on failure. Inputs over the configured token budget (including instructions) are rejected rather than silently truncated. Invalid, truncated, duplicate-key, extra-key, and unsupported-value JSON is rejected before persistence.
+
+Repository flow: `useAudioRecorder.ts` and `VoiceRecorder.tsx` capture audio; `ml/speech.py` runs Faster-Whisper; `Transcript.raw_text/corrected_text/confirmed` stores review state. The existing `POST /sessions/{id}/extract-attributes` calls `Workflow.extract`, then `services/attributes.py` selects `ml/attribute_analysis.py` or rules. Both return the existing strict `schemas/workflow.py:FacialAttributes`. Versioned `FacialAttribute.attributes_json` stores unconfirmed suggestions with warnings/conflicts. `SessionWorkspace` fetches workflow state into its editable draft; `AttributeForm` maps nested fields to controls and null to blank. Attribute confirmation remains required before `PromptBuilder` and image generation.
 
 - **Whisper:** first transcription downloads the configured model. `WHISPER_MODEL` can also reference a local faster-whisper model directory. CPU/int8 is the default. Faster-whisper uses PyAV with bundled FFmpeg libraries, so a separate FFmpeg executable is normally unnecessary with supported prebuilt wheels. See [faster-whisper installation](https://github.com/SYSTRAN/faster-whisper#installation).
 - **Diffusion:** choose a Stable Diffusion-compatible Diffusers repository or local pipeline directory. Arbitrary Flux/SD3 pipelines are not supported by this adapter. Downloads require several GB of disk space and sufficient RAM. CPU generation can take many minutes. For a supported NVIDIA GPU, install CUDA-compatible PyTorch and use `DIFFUSION_DEVICE=cuda` with an appropriate dtype such as `float16`. CPU should use `float32`.
-- **Hugging Face:** review the model license. Gated/private models require accepting access terms and authentication via `hf auth login` or a privately supplied `HF_TOKEN`. Models remain in the Hugging Face cache, outside the repository. See [Diffusers model loading](https://huggingface.co/docs/diffusers/v0.35.0/en/using-diffusers/loading).
+- **Hugging Face:** review both model licenses. Gated/private models require accepting access terms and authentication via `hf auth login` or a privately supplied `HF_TOKEN`. Models remain in the Hugging Face cache, outside the repository. See [Transformers model loading](https://huggingface.co/docs/transformers/en/models) and [Diffusers model loading](https://huggingface.co/docs/diffusers/v0.35.0/en/using-diffusers/loading).
 - Dimensions must be multiples of 8 between 128 and 1024; steps must be 1–150. Start with the defaults.
 - Each initial image stores an independently generated seed. Reproduction through the service requires identical prompts, seed, model, scheduler/library versions, and settings. Identical pixels across different devices/versions are not guaranteed. The current UI creates one initial image per session and never overwrites it.
 
@@ -188,11 +202,11 @@ Backend tests use isolated SQLite databases and temporary storage, with no heavy
 
 Browser tests launch a temporary migrated SQLite mock backend on port 8001 and Vite on port 5174. They use synthetic microphone input, exercise playback through persisted result and mobile width, and check microphone denial. Installed Microsoft Edge is used on Windows when present; otherwise install Chromium with `npx.cmd playwright install chromium`. They never use your normal database or backend `.env` values.
 
-Verified during implementation: **30 backend tests passed**, **2 browser tests passed**, and the production frontend build passed. The full mock workflow also passed against the configured PostgreSQL database using `python scripts/verify_postgres.py`; that helper rolls back every test row and removes temporary files. Real-adapter unit tests use lightweight stand-ins to verify model configuration, prompts, seeds, and output handling. Actual Whisper/diffusion inference and a physical microphone were **not** tested. The backend suite reports one upstream Starlette/AnyIO deprecation warning.
+Attribute integration verification: **51 backend tests passed**, both browser scenarios passed, frontend TypeScript checking and the production build passed, and `pip check` found no broken requirements. No lint command is configured. AI tests use stand-ins and cover model reuse, input limits, malformed/unknown/duplicate JSON, uncertainty, missing values, accessories/marks, absence of facial hair, fallback policy, private logging, and persistence/confirmation gates. Actual Qwen, Whisper/diffusion inference and a physical microphone were **not** tested. The backend suite reports one upstream Starlette/AnyIO deprecation warning.
 
 ## Known limits and next phase
 
-- The deterministic extractor recognizes common phrases, simple negations/uncertainty, and duplicate/bald-hair conflicts. It is not general language understanding. Unusual wording, complex negation, pronouns, and multilingual descriptions may need manual correction. Witness review is mandatory. Free-text notes cannot be semantically checked against memory.
+- The AI prompt requests conservative extraction and the strict schema rejects unexpected fields. Schema validation cannot prove that a model's claims are supported by the transcript; the small model can still hallucinate or mishandle uncertainty. Unusual wording, complex negation, unsupported controlled values, and multilingual descriptions may need manual correction or rule fallback. Witness review is mandatory. Free-text notes cannot be semantically checked against memory.
 - Model inference runs synchronously in worker threads and is serialized per model service. PostgreSQL row locks and a persisted generating status prevent competing changes. This is a local demo, not a distributed job queue. Process termination during generation can leave a session in `generating`; inspect it and reset to `attributes_review` only after confirming no job remains active. Automatic job recovery is future work.
 - Authentication, authorization, retention policies, and production deployment hardening are not included. Session checks prevent cross-session references; UUIDs are not access-control credentials. Use local demonstration data.
 - Real models and physical microphone quality must be verified on the deployment laptop. Mock tests do not establish transcription accuracy, image quality, or GPU compatibility.

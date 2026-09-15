@@ -1,8 +1,13 @@
 """Conservative phrase extraction; unsupported or uncertain descriptions need review."""
 import re
+import logging
 from dataclasses import dataclass
 
+from app.core.config import get_settings
+from app.ml.attribute_analysis import AttributeAnalysisError, failure_reason, get_attribute_analyzer
 from app.schemas.workflow import FacialAttributes
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -29,7 +34,7 @@ def attribute_conflicts(attributes: FacialAttributes) -> list[str]:
     return conflicts
 
 
-class AttributeExtractionService:
+class RuleAttributeExtractionService:
     def extract(self, text: str, *, confirmed: bool) -> ExtractionResult:
         if not confirmed:
             raise ValueError("Confirm the transcript before extracting attributes")
@@ -88,7 +93,7 @@ class AttributeExtractionService:
                                     "mustache": r"moustache|mustache", "goatee": r"goatee", "stubble": r"stubble"})
         assign("facial_hair.color", {v: v + r" (?:beard|mustache|moustache|goatee|stubble)" for v in ["black", "brown", "gray", "white", "red"]})
         for feature, pattern in [("accessories", r"(?:wearing |with )?(?:glasses|spectacles|earrings|a hat)"),
-                                 ("visible_marks", r"(?:scar|mole|birthmark)(?: on (?:the )?(?:left |right )?(?:cheek|forehead|chin|nose))?")]:
+                                 ("visible_marks", r"(?:scar|mole|birthmark)(?: on (?:(?:the|his|her|their) )?(?:left |right )?(?:cheek|forehead|chin|nose))?")]:
             for match in re.finditer(r"\b" + pattern + r"\b", normalized):
                 prefix = normalized[max(0, match.start() - 25):match.start()]
                 if re.search(r"\b(no|not|without|maybe|perhaps)\b[^,.]*$", prefix):
@@ -102,3 +107,34 @@ class AttributeExtractionService:
         if not has_attributes(parsed):
             warnings.append("No facial attributes found. Add described details manually or revise the transcript.")
         return ExtractionResult(parsed, list(dict.fromkeys(conflicts)), list(dict.fromkeys(warnings)))
+
+
+class AttributeExtractionService:
+    """Select the configured extractor while preserving the reviewed-result contract."""
+
+    def extract(self, text: str, *, confirmed: bool) -> ExtractionResult:
+        if not confirmed:
+            raise ValueError("Confirm the transcript before extracting attributes")
+        settings = get_settings()
+        mode = settings.attribute_extractor.lower()
+        rules = RuleAttributeExtractionService()
+        if mode == "rules" or (mode == "auto" and settings.mock_mode):
+            return rules.extract(text, confirmed=True)
+        try:
+            analyzed = get_attribute_analyzer().analyze(text)
+            attributes = FacialAttributes.model_validate(analyzed.model_dump())
+            conflicts = attribute_conflicts(attributes)
+            warnings = ["AI-extracted suggestions require review against the confirmed transcript. Leave uncertain details unknown."]
+            if not has_attributes(attributes):
+                warnings.append("No facial attributes found. Add described details manually or revise the transcript.")
+            return ExtractionResult(attributes, conflicts, warnings)
+        except Exception as error:
+            if mode == "ai" or not settings.attribute_ai_fallback_to_rules:
+                logger.error("AI attribute analysis failed: %s (%s)", failure_reason(error), type(error.__cause__ or error).__name__)
+                if isinstance(error, AttributeAnalysisError):
+                    raise
+                raise AttributeAnalysisError("Attribute analysis failed") from error
+            logger.warning("AI attribute analysis failed; using rule fallback: %s (%s)", failure_reason(error), type(error.__cause__ or error).__name__)
+            fallback = rules.extract(text, confirmed=True)
+            fallback.warnings.insert(0, failure_reason(error) + " Conservative rule extraction was used. Review every field.")
+            return ExtractionResult(fallback.attributes, fallback.conflicts, list(dict.fromkeys(fallback.warnings)))

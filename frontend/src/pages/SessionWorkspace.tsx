@@ -6,7 +6,7 @@ import { fileUrl, workflowApi } from "../services/api";
 import type { FacialAttributes, WorkflowState } from "../types/workflow";
 
 const stages = ["voice", "transcript", "attributes", "result"];
-const labels = ["Voice", "Transcript", "Attributes", "Generate"];
+const labels = ["Voice", "Transcript", "AI Attributes", "Generate"];
 
 export function SessionWorkspace() {
   const { id = "", stage = "voice" } = useParams();
@@ -93,7 +93,7 @@ export function SessionWorkspace() {
               <Link to={path("voice")}>Re-record audio</Link>
             </div></> : <p>Record and transcribe audio first. <Link to={path("voice")}>Go to voice recording</Link></p>}
         </section>}
-        {stage === "attributes" && <section className="panel"><h2>Review facial attributes</h2><p>Correct each field using what you remember. Leave details you did not describe unknown.</p>
+        {stage === "attributes" && <section className="panel"><h2>Review AI-extracted facial attributes</h2><p>Correct each field using what you remember. Leave details you did not describe unknown.</p>
           {draft && attributes && transcript?.confirmed ? <>
             <details><summary>Confirmed transcript</summary><p>{transcript.corrected_text ?? transcript.raw_text}</p></details>
             {attributes.warnings.map(warning => <p className="muted" key={warning}>{warning}</p>)}

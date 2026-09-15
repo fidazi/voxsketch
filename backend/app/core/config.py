@@ -1,7 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,12 @@ class Settings(BaseSettings):
     whisper_model: str = "base"
     whisper_device: str = "cpu"
     whisper_compute_type: str = "int8"
+    attribute_extractor: Literal["auto", "ai", "rules"] = "auto"
+    attribute_ai_model_id: str = Field(default="Qwen/Qwen2.5-0.5B-Instruct", min_length=1)
+    attribute_ai_device: str = "cpu"
+    attribute_ai_max_input_tokens: int = Field(default=4096, ge=256, le=24576)
+    attribute_ai_max_new_tokens: int = Field(default=700, ge=1, le=8192)
+    attribute_ai_fallback_to_rules: bool = True
     diffusion_model_id: str = "stable-diffusion-v1-5/stable-diffusion-v1-5"
     diffusion_device: str = "cpu"
     diffusion_dtype: str = "float32"

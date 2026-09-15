@@ -14,6 +14,7 @@ if __name__ == "__main__":
             "DATABASE_URL": f"sqlite:///{Path(directory).as_posix()}/browser.db",
             "STORAGE_ROOT": str(Path(directory) / "storage"),
             "DEBUG": "false", "MOCK_MODE": "true",
+            "ATTRIBUTE_EXTRACTOR": "auto",
             "CORS_ORIGINS": '["http://127.0.0.1:5174"]',
         })
         from alembic import command

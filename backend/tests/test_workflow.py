@@ -231,3 +231,32 @@ def test_exclusive_storage_never_removes_existing_file(client, monkeypatch):
     with pytest.raises(FileExistsError):
         storage.save_bytes(session, "images", "png", b"replacement")
     assert storage.resolve_session_file(session, path).read_bytes() == b"original"
+
+
+def test_ai_endpoint_uses_corrected_text_and_failure_preserves_state(client, monkeypatch):
+    from types import SimpleNamespace
+    from app.ml.attribute_analysis import parse_attributes_response
+    import app.services.attributes as service
+
+    base, _, transcript = transcribed(client)
+    tid = transcript["id"]
+    text = "He had black hair."
+    client.put(f"{base}/transcripts/{tid}", json={"corrected_text": text})
+    monkeypatch.setattr(get_settings(), "attribute_extractor", "ai")
+    def analyze(value):
+        assert value == text
+        return parse_attributes_response('{"hair":{"color":"black"}}')
+    monkeypatch.setattr(service, "get_attribute_analyzer", lambda: SimpleNamespace(analyze=analyze))
+    assert client.post(f"{base}/extract-attributes").status_code == 409
+    client.post(f"{base}/transcripts/{tid}/confirm")
+    response = client.post(f"{base}/extract-attributes")
+    assert response.status_code == 200
+    assert response.json()["attributes_json"]["hair"]["color"] == "black"
+    assert response.json()["confirmed"] is False
+    assert client.post(f"{base}/generate").status_code == 409
+    before = client.get(f"{base}/workflow").json()
+    def invalid(value):
+        return parse_attributes_response('{"hair":{"color":"black"}')
+    monkeypatch.setattr(service, "get_attribute_analyzer", lambda: SimpleNamespace(analyze=invalid))
+    assert client.post(f"{base}/extract-attributes").status_code == 503
+    assert client.get(f"{base}/workflow").json() == before
