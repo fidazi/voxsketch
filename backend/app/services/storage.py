@@ -1,9 +1,13 @@
 import uuid
+import logging
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 
 from app.core.config import get_settings
+from app.core.audio_errors import AudioProcessingError
+
+logger = logging.getLogger(__name__)
 
 
 def initialize_session_storage(session_id: uuid.UUID) -> Path:
@@ -51,12 +55,17 @@ def save_recording(session_id: uuid.UUID, upload: UploadFile) -> str:
     mime = (upload.content_type or "").split(";")[0].lower()
     extension = Path(upload.filename or "").suffix.lstrip(".").lower()
     if extension not in formats.get(mime, set()):
-        raise HTTPException(415, "Upload a WebM, WAV, Ogg, MP4 or M4A audio recording with a matching MIME type")
+        raise AudioProcessingError("UNSUPPORTED_AUDIO_FORMAT", "Upload a WebM, WAV, Ogg, MP4 or M4A recording with a matching filename and MIME type.", status_code=415)
     content = upload.file.read(get_settings().max_audio_bytes + 1)
+    logger.info("[Audio] MIME type: %s", upload.content_type or "unknown")
+    logger.info("[Audio] Uploaded filename: %s", upload.filename or "unnamed")
+    logger.info("[Audio] Uploaded size: %d", len(content))
     if not content:
-        raise HTTPException(422, "Recording is empty")
+        raise AudioProcessingError("EMPTY_AUDIO", "Recording is empty. Record a spoken description and try again.")
+    if len(content) < get_settings().min_audio_bytes:
+        raise AudioProcessingError("EMPTY_AUDIO", "Recording is too short to transcribe. Record a longer spoken description and try again.")
     if len(content) > get_settings().max_audio_bytes:
-        raise HTTPException(413, "Recording exceeds the upload size limit (default 25 MB)")
+        raise AudioProcessingError("AUDIO_TOO_LARGE", "Recording exceeds the upload size limit (default 25 MB).", status_code=413)
     signatures = {
         "webm": content.startswith(b"\x1a\x45\xdf\xa3"),
         "wav": content.startswith(b"RIFF") and content[8:12] == b"WAVE",
@@ -64,5 +73,5 @@ def save_recording(session_id: uuid.UUID, upload: UploadFile) -> str:
         "mp4": content[4:8] == b"ftyp", "m4a": content[4:8] == b"ftyp",
     }
     if not signatures[extension] or len(content) < 16:
-        raise HTTPException(415, "File contents do not match a supported audio container")
+        raise AudioProcessingError("UNSUPPORTED_AUDIO_FORMAT", "File contents do not match its declared audio format.", status_code=415)
     return save_bytes(session_id, "audio", extension, content)

@@ -1,6 +1,7 @@
 """Session-scoped workflow and persistence; routes contain no ML implementation."""
 import secrets
 import uuid
+import logging
 
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import select
@@ -8,12 +9,16 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.ml.image_generation import get_image_service
 from app.ml.speech import get_speech_service
+from app.core.audio_errors import AudioProcessingError
+from app.core.config import get_settings
 from app.ml.attribute_analysis import AttributeAnalysisError
 from app.models.entities import AuditLog, FacialAttribute, ImageVersion, Recording, Session, SessionStatus, Transcript
 from app.schemas.workflow import AttributeUpdate, FacialAttributes, ImageRead, TranscriptRead
 from app.services.attributes import AttributeExtractionService, attribute_conflicts, has_attributes
 from app.services.prompts import PromptBuilder
 from app.services.storage import resolve_session_file, save_bytes, save_recording
+
+logger = logging.getLogger(__name__)
 
 
 class Workflow:
@@ -68,11 +73,25 @@ class Workflow:
         if existing:
             return existing
         try:
-            text = get_speech_service().transcribe(resolve_session_file(self.session.id, recording.audio_path)).strip()
+            audio_path = resolve_session_file(self.session.id, recording.audio_path)
+            logger.info("[Audio] Transcription source path: %s", audio_path)
+            if not audio_path.is_file() or audio_path.stat().st_size < get_settings().min_audio_bytes:
+                raise AudioProcessingError("EMPTY_AUDIO", "The saved recording is empty or too short to transcribe.")
+            text = get_speech_service().transcribe(audio_path).strip()
+        except AudioProcessingError:
+            raise
+        except HTTPException:
+            # Preserve an intentional file/session error instead of relabeling it
+            # as a Whisper failure.
+            raise
+        except OSError as error:
+            logger.exception("[Audio] Saved recording could not be read")
+            raise AudioProcessingError("TEMP_FILE_ERROR", "The saved recording could not be read. Record again and retry.", status_code=503) from error
         except Exception as error:
-            raise HTTPException(503, "Speech recognition failed. Check the audio and Whisper installation/model settings, then retry.") from error
+            logger.exception("[Whisper] Unexpected transcription failure")
+            raise AudioProcessingError("WHISPER_TRANSCRIPTION_FAILED", "Whisper encountered an unexpected transcription error. Check the server logs for the technical details.", status_code=503) from error
         if not text:
-            raise HTTPException(422, "No speech recognized. Record a clear spoken description and try again.")
+            raise AudioProcessingError("NO_SPEECH_DETECTED", "No speech was detected. Record a clear spoken description and try again.")
         row = Transcript(session_id=self.session.id, recording_id=recording.id, raw_text=text,
                          transcript_type="initial_description", confirmed=False)
         self.db.add(row)

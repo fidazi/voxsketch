@@ -183,11 +183,15 @@ def test_speech_failure_and_no_speech(client, monkeypatch):
         def transcribe(self, path):
             return ""
     monkeypatch.setattr(workflow, "get_speech_service", lambda: Speech())
-    assert client.post(f'{base}/recordings/{recording["id"]}/transcribe').status_code == 422
+    no_speech = client.post(f'{base}/recordings/{recording["id"]}/transcribe')
+    assert no_speech.status_code == 422
+    assert no_speech.json()["error"] == "NO_SPEECH_DETECTED"
     def fail(self, path):
         raise RuntimeError("model not installed")
     monkeypatch.setattr(Speech, "transcribe", fail)
-    assert client.post(f'{base}/recordings/{recording["id"]}/transcribe').status_code == 503
+    failed = client.post(f'{base}/recordings/{recording["id"]}/transcribe')
+    assert failed.status_code == 503
+    assert failed.json()["error"] == "WHISPER_TRANSCRIPTION_FAILED"
 
 
 def test_path_traversal_rejected(client):

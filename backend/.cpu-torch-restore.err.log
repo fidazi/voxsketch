@@ -1,0 +1,65 @@
+WARNING: Ignoring invalid distribution ~orch (C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages)
+WARNING: Ignoring invalid distribution ~orch (C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages)
+WARNING: Ignoring invalid distribution ~ympy (C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages)
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\__pycache__\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\algebras\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\assumptions\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\benchmarks\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\calculus\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\categories\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\codegen\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\combinatorics\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\concrete\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\core\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\crypto\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\diffgeom\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\discrete\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\external\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\functions\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\geometry\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\holonomic\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\integrals\benchmarks\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\parsing\c\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\parsing\fortran\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\parsing\latex\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\parsing\tests\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\physics\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\plotting\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\polys\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\printing\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\sandbox\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\series\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\sets\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\simplify\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\solvers\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\stats\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\strategies\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\tensor\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\testing\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\unify\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\utilities\
+  ERROR: Failed to restore c:\users\fathima fida\desktop\voxsketch\backend\.venv\lib\site-packages\sympy\vector\
+ERROR: Exception:
+Traceback (most recent call last):
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\cli\base_command.py", line 106, in _run_wrapper
+    status = _inner_run()
+             ^^^^^^^^^^^^
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\cli\base_command.py", line 97, in _inner_run
+    return self.run(options, args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\cli\req_command.py", line 67, in wrapper
+    return func(self, options, args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\commands\install.py", line 458, in run
+    installed = install_given_reqs(
+                ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\req\__init__.py", line 70, in install_given_reqs
+    requirement.install(
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\req\req_install.py", line 867, in install
+    install_wheel(
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\operations\install\wheel.py", line 732, in install_wheel
+    _install_wheel(
+  File "C:\Users\Fathima Fida\Desktop\voxsketch\backend\.venv\Lib\site-packages\pip\_internal\operations\install\wheel.py", line 621, in _install_wheel
+    assert os.path.exists(pyc_path)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

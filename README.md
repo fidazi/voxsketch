@@ -1,4 +1,4 @@
-﻿# VoxSketch
+# VoxSketch
 
 Voice-Driven Forensic Facial Composite Generation — **initial 30% implementation**.
 
@@ -113,7 +113,7 @@ Set these values in `backend/.env`, then restart the backend:
 MOCK_MODE=false
 WHISPER_MODEL=base
 WHISPER_DEVICE=cpu
-WHISPER_COMPUTE_TYPE=int8
+WHISPER_COMPUTE_TYPE=float32
 ATTRIBUTE_EXTRACTOR=auto
 ATTRIBUTE_AI_MODEL_ID=Qwen/Qwen2.5-0.5B-Instruct
 ATTRIBUTE_AI_DEVICE=cpu
@@ -126,9 +126,22 @@ DIFFUSION_DTYPE=float32
 DIFFUSION_HEIGHT=512
 DIFFUSION_WIDTH=512
 DIFFUSION_STEPS=25
+DIFFUSION_GUIDANCE_SCALE=8.5
 ```
 
-Services/models load lazily and are cached. Real mode runs faster-whisper, the local Hugging Face attribute analyzer, and Hugging Face StableDiffusionPipeline. Whisper remains responsible for transcription; the attribute model only converts the confirmed transcript into validated `FacialAttributes` JSON. The UI always requires human review and confirmation before generation.
+### NVIDIA GPU acceleration
+
+For a CUDA-capable NVIDIA GPU, first replace the CPU-only PyTorch package in the backend virtual environment with the CUDA wheel selected on the [official PyTorch install page](https://pytorch.org/get-started/locally/). Then configure:
+
+```dotenv
+ATTRIBUTE_AI_DEVICE=cuda
+DIFFUSION_DEVICE=cuda
+DIFFUSION_DTYPE=float16
+```
+
+Keep `WHISPER_DEVICE=cpu` for local speech transcription. Restart the backend and verify `torch.cuda.is_available()` is `True` before generating an image.
+
+Services/models load lazily and are cached. Real mode runs local Transformers Whisper, the local Hugging Face attribute analyzer, and Hugging Face StableDiffusionPipeline. Whisper remains responsible for transcription; the attribute model only converts the confirmed transcript into validated `FacialAttributes` JSON. The UI always requires human review and confirmation before generation.
 
 `ATTRIBUTE_EXTRACTOR=auto` uses the local Qwen instruction model in real mode and falls back to the conservative rule extractor if inference or JSON validation fails. Set `ATTRIBUTE_EXTRACTOR=ai` to fail visibly instead of falling back (even with `MOCK_MODE=true`), or `ATTRIBUTE_EXTRACTOR=rules` to use only the existing deterministic extractor. `MOCK_MODE=true` with `auto` keeps tests and the demonstration deterministic by using the rule extractor. The first real attribute extraction downloads `Qwen/Qwen2.5-0.5B-Instruct` from Hugging Face into the local Hugging Face cache; later requests reuse the process-level model and cache.
 
@@ -136,9 +149,10 @@ The analyzer reuses the existing `torch>=2.6,<3` and `transformers>=4.46,<5` dep
 
 Inference is local: witness transcripts are not sent to a hosted inference API. Initial model acquisition needs network access; after caching, use `HF_HUB_OFFLINE=1` or point `ATTRIBUTE_AI_MODEL_ID` at a downloaded local model directory for offline operation. Exceptions are logged by type only, and fallback is shown in the review page's warnings. `ATTRIBUTE_AI_FALLBACK_TO_RULES=false` makes `auto` return a retryable 503 on failure. Inputs over the configured token budget (including instructions) are rejected rather than silently truncated. Invalid, truncated, duplicate-key, extra-key, and unsupported-value JSON is rejected before persistence.
 
-Repository flow: `useAudioRecorder.ts` and `VoiceRecorder.tsx` capture audio; `ml/speech.py` runs Faster-Whisper; `Transcript.raw_text/corrected_text/confirmed` stores review state. The existing `POST /sessions/{id}/extract-attributes` calls `Workflow.extract`, then `services/attributes.py` selects `ml/attribute_analysis.py` or rules. Both return the existing strict `schemas/workflow.py:FacialAttributes`. Versioned `FacialAttribute.attributes_json` stores unconfirmed suggestions with warnings/conflicts. `SessionWorkspace` fetches workflow state into its editable draft; `AttributeForm` maps nested fields to controls and null to blank. Attribute confirmation remains required before `PromptBuilder` and image generation.
+Repository flow: `useAudioRecorder.ts` and `VoiceRecorder.tsx` capture audio; `ml/speech.py` runs Transformers Whisper; `Transcript.raw_text/corrected_text/confirmed` stores review state. The existing `POST /sessions/{id}/extract-attributes` calls `Workflow.extract`, then `services/attributes.py` selects `ml/attribute_analysis.py` or rules. Both return the existing strict `schemas/workflow.py:FacialAttributes`. Versioned `FacialAttribute.attributes_json` stores unconfirmed suggestions with warnings/conflicts. `SessionWorkspace` fetches workflow state into its editable draft; `AttributeForm` maps nested fields to controls and null to blank. Attribute confirmation remains required before `PromptBuilder` and image generation.
 
-- **Whisper:** first transcription downloads the configured model. `WHISPER_MODEL` can also reference a local faster-whisper model directory. CPU/int8 is the default. Faster-whisper uses PyAV with bundled FFmpeg libraries, so a separate FFmpeg executable is normally unnecessary with supported prebuilt wheels. See [faster-whisper installation](https://github.com/SYSTRAN/faster-whisper#installation).
+- **Whisper:** uses the existing PyTorch/Transformers stack locally with CPU/float32 defaults; no API key or CUDA is required. FFmpeg must be on PATH, or set `FFMPEG_BINARY` to its executable path. The adapter normalizes once to mono 16 kHz PCM WAV and reads samples directly without PyAV. First transcription downloads the configured model; subsequent runs use the Hugging Face cache. Once cached, `HF_HUB_OFFLINE=1` enables offline loading. `WHISPER_MODEL` accepts a model name such as `base`/`tiny`, a Hugging Face model repository, or a local Transformers model directory, not a CTranslate2 model directory. Set `WHISPER_LANGUAGE=en` for English-only recordings, or leave it unset for language detection. Legacy `WHISPER_COMPUTE_TYPE=int8` is accepted but ignored with a warning. See [Transformers Whisper](https://huggingface.co/docs/transformers/en/model_doc/whisper). The standalone `openai-whisper` package also hit Application Control on Numba during verification, so it is not used. On Windows, Application Control blocking PyAV cannot reliably be fixed by version pins or `Unblock-File`; this backend removes that dependency. CPU float32 inference may be slower than faster-whisper/int8.
+- **Speech verification (PowerShell, from project root):** install with `.\.venv\Scripts\python.exe -m pip install -r backend\requirements-ml.txt`, then `cd backend` and run `..\.venv\Scripts\python.exe -m scripts.verify_speech "C:\path\to\recording.webm"`. This always exercises the real adapter, even in mock mode. For UI testing use `MOCK_MODE=false`, restart Uvicorn, and submit a clear spoken recording. `/health/audio?load_model=true` tests the shared model loader; errors include their original exception and traceback in server logs. Keep the existing virtual environment; recreating it does not fix Windows policy. Obsolete speech packages can be removed with `python -m pip uninstall faster-whisper av ctranslate2` if no other tools in that environment need them.
 - **Diffusion:** choose a Stable Diffusion-compatible Diffusers repository or local pipeline directory. Arbitrary Flux/SD3 pipelines are not supported by this adapter. Downloads require several GB of disk space and sufficient RAM. CPU generation can take many minutes. For a supported NVIDIA GPU, install CUDA-compatible PyTorch and use `DIFFUSION_DEVICE=cuda` with an appropriate dtype such as `float16`. CPU should use `float32`.
 - **Hugging Face:** review both model licenses. Gated/private models require accepting access terms and authentication via `hf auth login` or a privately supplied `HF_TOKEN`. Models remain in the Hugging Face cache, outside the repository. See [Transformers model loading](https://huggingface.co/docs/transformers/en/models) and [Diffusers model loading](https://huggingface.co/docs/diffusers/v0.35.0/en/using-diffusers/loading).
 - Dimensions must be multiples of 8 between 128 and 1024; steps must be 1–150. Start with the defaults.

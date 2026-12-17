@@ -129,8 +129,6 @@ class LocalAttributeAnalyzer:
                 except ImportError as error:
                     raise AttributeAnalysisError("Transformers could not be imported", code="dependencies_unavailable") from error
                 settings = get_settings()
-                tokenizer = AutoTokenizer.from_pretrained(settings.attribute_ai_model_id)
-                model = AutoModelForCausalLM.from_pretrained(settings.attribute_ai_model_id, use_safetensors=True)
                 device = settings.attribute_ai_device
                 if device == "auto":
                     try:
@@ -138,6 +136,14 @@ class LocalAttributeAnalyzer:
                         device = "cuda" if torch.cuda.is_available() else "cpu"
                     except ImportError:
                         device = "cpu"
+                tokenizer = AutoTokenizer.from_pretrained(settings.attribute_ai_model_id)
+                load_options = {"use_safetensors": True}
+                # A half-precision model is substantially faster and uses half
+                # the VRAM on CUDA. Keep CPU loading at its safe default.
+                if str(device).startswith("cuda"):
+                    import torch
+                    load_options["torch_dtype"] = torch.float16
+                model = AutoModelForCausalLM.from_pretrained(settings.attribute_ai_model_id, **load_options)
                 model.to(device)
                 model.eval()
                 self._tokenizer = tokenizer

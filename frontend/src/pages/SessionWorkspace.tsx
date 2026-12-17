@@ -66,7 +66,7 @@ export function SessionWorkspace() {
   }
   if (!stages.includes(stage)) return <main className="workspace"><h2>Page not found</h2><Link to="/">Return to dashboard</Link></main>;
   return <main>
-    <header className="topbar"><Link className="brand" to="/"><span className="brand-mark">V</span><span>VOXSKETCH<small>FORENSIC COMPOSITE SYSTEM</small></span></Link><span className="phase-badge">Initial composite · 30% phase</span></header>
+    <header className="topbar"><Link className="brand" to="/"><span className="brand-mark">V</span><span>VOXSKETCH<small>FORENSIC COMPOSITE SYSTEM</small></span></Link></header>
     <div className="workspace session-workspace">
       <Link to="/">← Return to dashboard</Link><p className="session-id">SESSION {id}</p>
       <nav className="steps" aria-label="Session progress">{stages.map((item, index) => {

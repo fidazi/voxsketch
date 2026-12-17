@@ -45,7 +45,7 @@ export function Dashboard() {
           <span className="brand-mark">V</span>
           <span>VOXSKETCH<small>FORENSIC COMPOSITE SYSTEM</small></span>
         </a>
-        <span className="phase-badge">Initial composite · 30% phase</span>
+    
       </header>
 
       <section className="hero">

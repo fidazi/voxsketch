@@ -10,10 +10,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    const detail = error?.detail;
-    throw new Error(typeof detail === "string" ? detail : Array.isArray(detail)
+    const detail = error?.message ?? error?.detail;
+    const code = typeof error?.error === "string" ? error.error : null;
+    const message = typeof detail === "string" ? detail : Array.isArray(detail)
       ? detail.map((item: { loc?: string[]; msg?: string }) => `${item.loc?.join(".")}: ${item.msg}`).join("; ")
-      : `Request failed (${response.status})`);
+      : `Request failed (${response.status})`;
+    throw new Error(code ? `[${code}] ${message}` : message);
   }
   return response.json() as Promise<T>;
 }
@@ -30,7 +32,10 @@ export const workflowApi = {
   upload: (id: string, blob: Blob) => {
     const mime = blob.type.split(";")[0];
     const extension = mime.includes("mp4") ? "mp4" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : "webm";
-    const data = new FormData(); data.append("file", blob, `recording.${extension}`);
+    if (blob.size < 512) throw new Error("Recording is too short to upload. Record a longer spoken description and try again.");
+    const filename = `recording.${extension}`;
+    console.info("[Audio] Uploading", { size: blob.size, mimeType: blob.type || "unknown", filename });
+    const data = new FormData(); data.append("file", blob, filename);
     return request<Recording>(`${base(id)}/recordings`, { method: "POST", body: data });
   },
   transcribe: (id: string, recording: string) => request<Transcript>(`${base(id)}/recordings/${recording}/transcribe`, { method: "POST" }),

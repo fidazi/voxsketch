@@ -69,6 +69,17 @@ def test_prompt_is_deterministic_and_uses_only_supplied_features():
         builder.build(FacialAttributes(), confirmed=True)
 
 
+def test_prompt_makes_confirmed_face_shape_and_eye_colour_explicit():
+    attrs = FacialAttributes.model_validate({"face_shape": "oval", "eyes": {"color": "blue"}})
+    prompts = PromptBuilder().build(attrs, confirmed=True)
+    assert prompts.prompt.count("oval-shaped face") == 2
+    assert prompts.prompt.count("blue eyes with clearly visible blue irises") == 2
+    assert "round face" in prompts.negative_prompt
+    assert "brown eyes" in prompts.negative_prompt
+    assert "oval face" not in prompts.negative_prompt
+    assert "blue eyes" not in prompts.negative_prompt
+
+
 def test_ai_extraction_maps_confirmed_transcript_without_inference(monkeypatch):
     from app.core.config import get_settings
     import app.services.attributes as attributes_service

@@ -16,9 +16,14 @@ class Settings(BaseSettings):
     storage_root: str = "storage"
     mock_mode: bool = True
     max_audio_bytes: int = 25 * 1024 * 1024
+    min_audio_bytes: int = 512
+    ffmpeg_binary: str = "ffmpeg"
+    ffmpeg_timeout_seconds: int = Field(default=90, ge=5, le=600)
     whisper_model: str = "base"
     whisper_device: str = "cpu"
-    whisper_compute_type: str = "int8"
+    # Retained for compatibility with older .env files; local Whisper uses FP32.
+    whisper_compute_type: str = "float32"
+    whisper_language: str | None = None
     attribute_extractor: Literal["auto", "ai", "rules"] = "auto"
     attribute_ai_model_id: str = Field(default="Qwen/Qwen2.5-0.5B-Instruct", min_length=1)
     attribute_ai_device: str = "cpu"
@@ -31,6 +36,7 @@ class Settings(BaseSettings):
     diffusion_height: int = 512
     diffusion_width: int = 512
     diffusion_steps: int = 25
+    diffusion_guidance_scale: float = Field(default=8.5, ge=1, le=20)
     secret_key: str = "development-only-change-me"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

@@ -1,5 +1,5 @@
 -r requirements.txt
-faster-whisper>=1.1,<2
+# Whisper uses the existing torch/transformers stack; no PyAV or Numba required.
 torch>=2.6,<3
 diffusers>=0.35,<0.36
 transformers>=4.46,<5

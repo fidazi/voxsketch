@@ -67,6 +67,7 @@ class DiffusionImageGenerationService:
                 generator=torch.Generator(device="cpu").manual_seed(seed),
                 height=settings.diffusion_height, width=settings.diffusion_width,
                 num_inference_steps=settings.diffusion_steps,
+                guidance_scale=settings.diffusion_guidance_scale,
             )
             if result.nsfw_content_detected and any(result.nsfw_content_detected):
                 raise ValueError("The model declined this output; review the description and try again")
@@ -76,7 +77,7 @@ class DiffusionImageGenerationService:
                 "mode": "real", "model": settings.diffusion_model_id,
                 "width": settings.diffusion_width, "height": settings.diffusion_height,
                 "steps": settings.diffusion_steps, "device": settings.diffusion_device,
-                "dtype": settings.diffusion_dtype,
+                "dtype": settings.diffusion_dtype, "guidance_scale": settings.diffusion_guidance_scale,
             })
 
 

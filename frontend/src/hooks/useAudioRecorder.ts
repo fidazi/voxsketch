@@ -104,6 +104,9 @@ export function useAudioRecorder() {
       const current = new MediaRecorder(mic, {
         mimeType: mime,
       });
+      // Keep the recorder-selected MIME type. `fixWebmDuration` may return a Blob
+      // without one, but the upload filename and multipart MIME must still match.
+      const recordingMime = current.mimeType || mime;
 
       const chunks: Blob[] = [];
       let size = 0;
@@ -161,9 +164,7 @@ export function useAudioRecorder() {
         if (!alive.current || failed) return;
 
         const rawRecording = new Blob(chunks, {
-          type:
-            current.mimeType ||
-            "audio/webm",
+          type: recordingMime,
         });
 
         if (!rawRecording.size) {
@@ -184,7 +185,7 @@ export function useAudioRecorder() {
         let finalRecording = rawRecording;
 
         if (
-          current.mimeType.includes("webm")
+          recordingMime.includes("webm")
         ) {
           try {
            finalRecording =
@@ -198,6 +199,11 @@ export function useAudioRecorder() {
               err
             );
           }
+        }
+
+        // Preserve the container MIME type after optional WebM duration repair.
+        if (finalRecording.type !== recordingMime) {
+          finalRecording = new Blob([finalRecording], { type: recordingMime });
         }
 
         console.log(
